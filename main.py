@@ -121,6 +121,9 @@ if __name__ == "__main__":
                 thresh=cfg.inference.thresh,
                 amp=getattr(cfg.learning, "amp", False),
                 boundary=getattr(cfg, "boundary", None),
+                sample_every=getattr(cfg.learning, "sample_every", 100),
+                sanity_every=getattr(cfg.learning, "sanity_every", 10000),
+                best_every=getattr(cfg.learning, "best_every", 100),
             ).do(
                 model,
                 train_dl,

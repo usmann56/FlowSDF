@@ -13,12 +13,13 @@ def config_dl(cfg):
         DatasetType = MoNuSegDataset
         stats = {'mean': 0., 'std': 1.}
 
-    elif cfg.general.modality == 'glas':
+    elif cfg.general.modality in ('glas', 'isic'):
+        # ISIC 2018 / PH2: whole fixed-size images with flips, same as GlaS (see preprocess_isic.py)
         DatasetType = GlaSDataset
         stats = {'mean': 0., 'std': 1.}
         
     else:
-        raise ValueError('Unknown modality %s specified!' %cfg.modality)
+        raise ValueError('Unknown modality %s specified!' % cfg.general.modality)
 
     train_dataset   = DatasetType(cfg.general.data_path, f'{cfg.general.data_path}/{cfg.general.csv_train}', cfg=cfg.general, batch_size=cfg.general.batch_size)
     test_dataset    = DatasetType(cfg.general.data_path, f'{cfg.general.data_path}/{cfg.general.csv_test}', cfg=cfg.general, batch_size=cfg.inference.n_samples, test_mode=True)    

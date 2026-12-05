@@ -1,0 +1,60 @@
+# ISIC 2018 Task 1, E1 (FlowSDF base). Data from preprocess_data/preprocess_isic.py (--sz 256 --thresh 32).
+# One epoch = 2594 / batch_size iterations (~324 at batch 8), so the intervals below are in a few epochs, not
+# thousands as for MoNuSeg. epochs is set from the compute pilot (pilot_isic.sbatch).
+general:
+  modality: isic
+  corr_mode: sdf
+  img_cond: 1
+  data_path: "/data/users2/mnizam1/datasets/isic2018_rgb/"  # folder name must contain 'rgb'
+  csv_train: "train.csv"
+  csv_test: "val.csv"  # official ISIC 2018 validation set; the test set stays out of training
+  batch_size: 8
+  num_workers: 4
+  sz: 256
+  resume_training: False
+  load_path: ''
+  resume_model_dir: 'models'
+  resume_cp: None
+  class_label_cond: False
+  num_classes: 0
+  with_class_label_emb: False
+
+model:
+  n_cin: 1
+  n_fm: 128
+  use_checkpoint: False
+  mults:
+    - 1
+    - 1
+    - 2
+    - 2
+    - 4
+    - 4
+
+learning:
+  epochs: 300          # placeholder: ~97k iterations at batch 8; set from the pilot
+  lr: 1.0E-4
+  amp: True
+  n_val: 8
+  ema_decay: 0.9999    # many more iterations than MoNuSeg (as in cfg/glas.yaml)
+  clip: 1.
+  sample_every: 10     # epochs between training-time sample images in tensorboard
+  sanity_every: 50     # epochs between kept checkpoints in models_sanity/ (init points for E2/E3)
+  best_every: 5        # epochs between best-loss checkpoint checks in models/
+  gpus:
+    - 1
+
+fm:
+  type: 'ot'
+  sigma_min: 1.0E-5
+
+inference:
+  latest: False
+  load_exp: ''
+  load_model_dir: 'models'
+  load_cp: None
+  n_samples: 4
+  ode_steps: 4
+  thresh: 1.0E-2
+  n_eval: 1
+  merge_overlap: True

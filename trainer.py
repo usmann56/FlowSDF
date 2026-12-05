@@ -24,7 +24,8 @@ def update_ema_variables(model, ema_model, ema_decay):
 
 
 class TrainFlow:
-    def __init__(self, fm_type, sigma_min, ode_steps, n_val, val_dl, ema_decay, thresh, amp=False, boundary=None):
+    def __init__(self, fm_type, sigma_min, ode_steps, n_val, val_dl, ema_decay, thresh, amp=False, boundary=None,
+                 sample_every=100, sanity_every=10000, best_every=100):
         self.fm_type = fm_type
         self.sigma_min = sigma_min
         self.ode_steps = ode_steps
@@ -32,6 +33,8 @@ class TrainFlow:
         self.thresh = thresh
         self.amp = amp  # bf16 mixed precision for the training forward pass
         self.boundary = boundary  # boundary-band loss settings (E2/E3), None for the original loss
+        # intervals in epochs; the defaults suit MoNuSeg (~2 iterations per epoch), ISIC sets smaller ones
+        self.sample_every, self.sanity_every, self.best_every = sample_every, sanity_every, best_every
 
         batch_val = next(iter(val_dl))
         self.x_val = batch_val['image'][:n_val]
@@ -107,7 +110,7 @@ class TrainFlow:
             writer.add_scalar('train/epoch_max_grad', np.asarray(grad_norms_epoch).max(), epoch)
             writer.add_scalar('train/epoch_mean_grad', np.asarray(grad_norms_epoch).mean(), epoch)
 
-            if epoch > 0 and epoch % 100 == 0:
+            if epoch > 0 and epoch % self.sample_every == 0:
                 ema_model.eval()
                 m0 = torch.randn_like(m)[:self.x_val.shape[0]]
 
@@ -136,13 +139,13 @@ class TrainFlow:
                     writer.add_image('train/samples', make_grid(sample, normalize=True), epoch)
                     writer.add_image('train/samples_thresh', make_grid(sample_thresh, normalize=True), epoch)
 
-            if epoch % 10000 == 0:
+            if epoch % self.sanity_every == 0:
                 checkpoint = {'state_dict': ema_model.state_dict()}
                 simulation.save_pytorch(checkpoint, overwrite=False, subdir='models_sanity',
                                         epoch='_' + '{0:07}'.format(epoch))
 
-            # only check for a new best every 100 epochs: each save writes ~2 GB (model + optimizer)
-            if (epoch % 100 == 0 and best_loss > epoch_loss) or epoch == n_epochs - 1:
+            # only check for a new best every best_every epochs: each save writes ~2 GB (model + optimizer)
+            if (epoch % self.best_every == 0 and best_loss > epoch_loss) or epoch == n_epochs - 1:
                 best_loss = epoch_loss
                 cp_dir = os.path.join(simulation._outdir, 'models')
                 if epoch > 0 and os.path.exists(cp_dir):

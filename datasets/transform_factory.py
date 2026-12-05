@@ -193,7 +193,7 @@ def transform_factory(cfg):
             'train': train_monuseg_transform,
             'test': test_monuseg_transform
         }
-    elif cfg.modality == 'glas':
+    elif cfg.modality in ('glas', 'isic'):
         return {
             'train': train_glas_transform,
             'test': test_glas_transform
