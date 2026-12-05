@@ -5,7 +5,7 @@
 #SBATCH --gres=gpu:A40:1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
-#SBATCH --time=02:00:00
+#SBATCH --time=03:00:00
 #SBATCH --output=/home/users/mnizam1/aip/FlowSDF/logs/%x-%j.out
 
 # Compute pilot for ISIC 2018 at 256x256 (professor's request): a few epochs per setting, then s/epoch,
@@ -25,11 +25,14 @@ run() {  # name, extra overrides
   kill $smi
 }
 
-run pilot_bs8                                  general.batch_size=8
-run pilot_bs16                                 general.batch_size=16   # may run out of memory
+# Without checkpointing even batch 8 runs out of the A40's 44 GB at 256x256 (the full-resolution RRDB encoder).
+# use_checkpoint now covers the RRDB trunk too: ~30% more compute, several times less activation memory.
+run pilot_bs4                                  general.batch_size=4  model.use_checkpoint=False   # speed reference
+run pilot_bs8_ckpt                             general.batch_size=8  model.use_checkpoint=True
 run pilot_bs16_ckpt                            general.batch_size=16 model.use_checkpoint=True
+run pilot_bs32_ckpt                            general.batch_size=32 model.use_checkpoint=True    # may run out of memory
 
-for name in pilot_bs8 pilot_bs16 pilot_bs16_ckpt; do
+for name in pilot_bs4 pilot_bs8_ckpt pilot_bs16_ckpt pilot_bs32_ckpt; do
   f=$(ls -d runs/isic/*_${name}_seed0 2>/dev/null | tail -1)
   [ -z "$f" ] && { echo "$name: no run folder"; continue; }
   bs=$(echo $name | grep -o 'bs[0-9]*' | tr -d bs)

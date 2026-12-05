@@ -22,7 +22,7 @@ general:
 model:
   n_cin: 1
   n_fm: 128
-  use_checkpoint: False
+  use_checkpoint: True  # needed at 256x256 on a 44 GB A40 (covers the RRDB encoder too)
   mults:
     - 1
     - 1

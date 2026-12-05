@@ -2,6 +2,7 @@ import functools
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 
 
 def make_layer(block, n_layers):
@@ -50,8 +51,11 @@ class RRDB(nn.Module):
         return out * 0.2 + x
 
 class RRDBNet(nn.Module):
-    def __init__(self, in_nc=3, out_nc=128, nf=64, nb=3, gc=32):
+    def __init__(self, in_nc=3, out_nc=128, nf=64, nb=3, gc=32, use_checkpoint=False):
         super(RRDBNet, self).__init__()
+        # gradient checkpointing per RRDB block: the trunk runs at full resolution, so at 256x256 its stored
+        # activations dominate GPU memory; with this only one block's activations are kept at a time
+        self.use_checkpoint = use_checkpoint
         RRDB_block_f = functools.partial(RRDB, nf=nf, gc=gc)
 
         self.conv_first = nn.Conv2d(in_nc, nf, 3, 1, 1, bias=True)
@@ -64,7 +68,13 @@ class RRDBNet(nn.Module):
 
     def forward(self, x):
         fea = self.conv_first(x)
-        trunk = self.trunk_conv(self.RRDB_trunk(fea))
+        if self.use_checkpoint and torch.is_grad_enabled():
+            h = fea
+            for block in self.RRDB_trunk:
+                h = checkpoint(block, h, use_reentrant=False)
+            trunk = self.trunk_conv(h)
+        else:
+            trunk = self.trunk_conv(self.RRDB_trunk(fea))
         fea = fea + trunk
         out = self.conv_last(self.lrelu(self.HRconv(fea)))
 
