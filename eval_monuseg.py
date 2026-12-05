@@ -88,7 +88,8 @@ def auroc(score, positive):
     return (ranks[positive].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)
 
 
-def image_metrics(pred, gt_inst, var, tol, band=5, mmse=None, thresh=None, sdf_trunc=15.0):
+def image_metrics(pred, gt_inst, var, tol, band=5, mmse=None, thresh=None, sdf_trunc=15.0, pred_inst=None):
+    """pred_inst: instance labels of `pred` (default: its 4-connected components). var=None skips the AUROCs."""
     gt = gt_inst > 0
     inter, total = (pred & gt).sum(), pred.sum() + gt.sum()
     union = total - inter
@@ -106,8 +107,11 @@ def image_metrics(pred, gt_inst, var, tol, band=5, mmse=None, thresh=None, sdf_t
             assd=(d_pg.sum() + d_gp.sum()) / (len(d_pg) + len(d_gp)),
             bf1=2 * prec * rec / (prec + rec) if prec + rec else 0.0,
         )
-    _, pred_inst = cv2.connectedComponents(pred.astype(np.uint8), connectivity=4)
+    if pred_inst is None:
+        _, pred_inst = cv2.connectedComponents(pred.astype(np.uint8), connectivity=4)
     out["aji"] = aji(gt_inst, pred_inst)
+    if var is None:
+        return out
     err = pred != gt
     out["var_auroc"] = auroc(var.ravel(), err.ravel())
     # same, restricted to pixels within `band` px of a true nucleus edge (where E2/E3 act)
