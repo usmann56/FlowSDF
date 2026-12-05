@@ -1,0 +1,28 @@
+scored runs/eval/test/e1cont / 0006_2026-11-24_22-27-29_monuseg_e1cont_seed0__checkpoint_epoch_0009999
+scored runs/eval/test/e1cont / 0007_2026-11-24_22-27-31_monuseg_e1cont_seed1__checkpoint_epoch_0009999
+scored runs/eval/test/e2 / 0022_2026-11-25_05-28-07_final_e2_seed1__checkpoint_epoch_0009999
+scored runs/eval/test/e2 / 0023_2026-11-25_05-28-07_final_e2_seed0__checkpoint_epoch_0009999
+scored runs/eval/test/e3 / 0022_2026-11-25_05-28-07_final_e3_seed1__checkpoint_epoch_0009999
+scored runs/eval/test/e3 / 0023_2026-11-25_05-28-07_final_e3_seed0__checkpoint_epoch_0009999
+scored runs/eval/test/e3b / 0022_2026-11-25_05-28-07_final_e3b_seed1__checkpoint_epoch_0009999
+scored runs/eval/test/e3b / 0024_2026-11-25_05-28-07_final_e3b_seed0__checkpoint_epoch_0009999
+
+threshold decoding (connected components), mean over images and checkpoints:
+                 dice     bf1     aji    n_pred  merged_frac  split_frac
+cond   thresh                                                           
+e1cont 0.00    0.7940  0.8764  0.5584  449.0000       0.2014  3.8079e-04
+       0.05    0.8126  0.8744  0.3464  329.6429       0.5082  0.0000e+00
+e2     0.00    0.8127  0.8863  0.4790  401.3571       0.3476  0.0000e+00
+       0.05    0.8123  0.8752  0.3556  341.1071       0.4979  4.3660e-05
+e3     0.00    0.8111  0.8868  0.4865  407.1429       0.3324  2.5405e-04
+       0.05    0.8114  0.8753  0.3530  340.0357       0.4967  0.0000e+00
+e3b    0.00    0.8120  0.8863  0.4804  404.0357       0.3446  2.5405e-04
+       0.05    0.8116  0.8757  0.3607  343.5000       0.4941  0.0000e+00
+
+watershed settings on e1cont, best AJI first (choose here, on validation only):
+                    dice     bf1     aji  n_pred  merged_frac  split_frac
+seed hmin thresh                                                         
+0.04 0.05 0.05    0.8126  0.8744  0.6355  507.25       0.0777      0.0176
+          0.00    0.7940  0.8764  0.6218  505.00       0.0648      0.0155
+
+wrote runs/eval/ws_test.csv
