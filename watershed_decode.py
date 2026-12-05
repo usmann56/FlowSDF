@@ -101,13 +101,18 @@ def colorize(lab, seed=0):
     return colors[lab]
 
 
+def count(lab):
+    """Number of instances (labels need not be consecutive)."""
+    return len(np.unique(lab)) - (lab == 0).any()
+
+
 def save_panel(path, img, gt_inst, mmse, fg, markers, cc, ws, title):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     panels = [("image", img[..., ::-1]), ("mean SDF", mmse), ("foreground + seeds", None),
-              (f"connected components ({cc.max()})", colorize(cc)), (f"watershed ({ws.max()})", colorize(ws)),
-              (f"ground truth ({len(np.unique(gt_inst)) - 1})", colorize(gt_inst))]
+              (f"connected components ({count(cc)})", colorize(cc)), (f"watershed ({count(ws)})", colorize(ws)),
+              (f"ground truth ({count(gt_inst)})", colorize(gt_inst))]
     fig, axes = plt.subplots(1, 6, figsize=(30, 5.5))
     for ax, (name, im) in zip(axes, panels):
         if name == "mean SDF":
