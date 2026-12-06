@@ -37,8 +37,9 @@ for name in pilot_bs4 pilot_bs8_ckpt pilot_bs16_ckpt pilot_bs32_ckpt; do
   [ -z "$f" ] && { echo "$name: no run folder"; continue; }
   bs=$(echo $name | grep -o 'bs[0-9]*' | tr -d bs)
   if grep -q OutOfMemoryError $f/simulate.log; then echo "$name: out of memory"; continue; fi
-  # skip the first epoch (warm-up, cudnn autotune, worker start)
-  t=$(grep 'Loss:' $f/simulate.log | tail -n +2 | awk -F'Time: ' '{gsub("s","",$2); s+=$2; n++} END {if (n) printf "%.1f", s/n}')
+  # skip the first epoch (warm-up, cudnn autotune, worker start) when more than one epoch line was logged
+  skip=$(( $(grep -c 'Loss:' $f/simulate.log) > 1 ? 2 : 1 ))
+  t=$(grep 'Loss:' $f/simulate.log | tail -n +$skip | awk -F'Time: ' '{gsub("s","",$2); s+=$2; n++} END {if (n) printf "%.1f", s/n}')
   mem=$(sort -n logs/mem_$name.txt | tail -1)
   echo "$name: ${t} s/epoch, $((N_TRAIN / bs)) it/epoch, $(awk -v t=$t -v n=$((N_TRAIN / bs)) 'BEGIN {printf "%.2f", n/t}') it/s, peak ${mem} MiB"
 done

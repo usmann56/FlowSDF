@@ -1,6 +1,8 @@
 # ISIC 2018 Task 1, E1 (FlowSDF base). Data from preprocess_data/preprocess_isic.py (--sz 256 --thresh 32).
-# One epoch = 2594 / batch_size iterations (~324 at batch 8), so the intervals below are in a few epochs, not
-# thousands as for MoNuSeg. epochs is set from the compute pilot (pilot_isic.sbatch).
+# Compute pilot (A40, 256x256): ~11 min/epoch at batch 4 without checkpointing (28 GB peak); batch 8-32 need
+# checkpointing and are slower per epoch (pilot_isic.sbatch). 45 epochs = 29k steps at batch 4 (~8.3 h), about
+# MoNuSeg E1's 30k steps and the same number of pixels seen. E1-cont/E2/E3 start from the epoch-30 checkpoint
+# in models_sanity/ and train 15 more epochs, as on MoNuSeg (20k + 10k of 30k).
 general:
   modality: isic
   corr_mode: sdf
@@ -8,7 +10,7 @@ general:
   data_path: "/data/users2/mnizam1/datasets/isic2018_rgb/"  # folder name must contain 'rgb'
   csv_train: "train.csv"
   csv_test: "val.csv"  # official ISIC 2018 validation set; the test set stays out of training
-  batch_size: 8
+  batch_size: 4
   num_workers: 4
   sz: 256
   resume_training: False
@@ -22,7 +24,7 @@ general:
 model:
   n_cin: 1
   n_fm: 128
-  use_checkpoint: True  # needed at 256x256 on a 44 GB A40 (covers the RRDB encoder too)
+  use_checkpoint: False  # batch 4 fits without it (28 GB); set True for batch >= 8 (covers the RRDB encoder too)
   mults:
     - 1
     - 1
@@ -32,14 +34,14 @@ model:
     - 4
 
 learning:
-  epochs: 300          # placeholder: ~97k iterations at batch 8; set from the pilot
+  epochs: 45
   lr: 1.0E-4
   amp: True
   n_val: 8
-  ema_decay: 0.9999    # many more iterations than MoNuSeg (as in cfg/glas.yaml)
+  ema_decay: 0.999     # ~29k steps per run, as MoNuSeg's 30k; 0.9999 would average over too many of them
   clip: 1.
-  sample_every: 10     # epochs between training-time sample images in tensorboard
-  sanity_every: 50     # epochs between kept checkpoints in models_sanity/ (init points for E2/E3)
+  sample_every: 5      # epochs between training-time sample images in tensorboard
+  sanity_every: 15     # kept checkpoints in models_sanity/ at epochs 0, 15, 30 (30 = init for E1-cont/E2/E3)
   best_every: 5        # epochs between best-loss checkpoint checks in models/
   gpus:
     - 1
