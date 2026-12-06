@@ -1,0 +1,60 @@
+# ISIC 2018 E1-cont: original loss only; the control for E2/E3/E3b.
+# Starts from the E1 epoch-30 checkpoint (models_sanity/) and trains 15 more epochs, so E1-cont, E2, E3 and E3b
+# share the starting point and budget (as on MoNuSeg: 20k + 10k of 30k). Same settings as cfg/isic_e1.yaml.
+general:
+  modality: isic
+  corr_mode: sdf
+  img_cond: 1
+  data_path: "/data/users2/mnizam1/datasets/isic2018_rgb/"  # folder name must contain 'rgb'
+  csv_train: "train.csv"
+  csv_test: "val.csv"  # official ISIC 2018 validation set; the test set stays out of training
+  batch_size: 4
+  num_workers: 4
+  sz: 256
+  resume_training: False
+  load_path: ''
+  resume_model_dir: 'models'
+  resume_cp: None
+  class_label_cond: False
+  num_classes: 0
+  with_class_label_emb: False
+
+model:
+  n_cin: 1
+  n_fm: 128
+  use_checkpoint: False  # batch 4 fits without it (28 GB); set True for batch >= 8 (covers the RRDB encoder too)
+  mults:
+    - 1
+    - 1
+    - 2
+    - 2
+    - 4
+    - 4
+
+learning:
+  epochs: 15
+  lr: 1.0E-4
+  amp: True
+  n_val: 8
+  ema_decay: 0.999     # ~29k steps per run, as MoNuSeg's 30k; 0.9999 would average over too many of them
+  clip: 1.
+  sample_every: 5      # epochs between training-time sample images in tensorboard
+  sanity_every: 15     # kept checkpoints in models_sanity/ at epochs 0, 15, 30 (30 = init for E1-cont/E2/E3)
+  best_every: 5        # epochs between best-loss checkpoint checks in models/
+  gpus:
+    - 1
+
+fm:
+  type: 'ot'
+  sigma_min: 1.0E-5
+
+inference:
+  latest: False
+  load_exp: ''
+  load_model_dir: 'models'
+  load_cp: None
+  n_samples: 4
+  ode_steps: 4
+  thresh: 1.0E-2
+  n_eval: 1
+  merge_overlap: True
