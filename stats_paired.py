@@ -19,8 +19,8 @@ import numpy as np
 import pandas as pd
 
 METRICS = ["dice", "hd95", "assd", "bf1", "aji", "var_auroc", "var_auroc_band", "dist_auroc", "dist_auroc_band",
-           "var_auroc_strat"]
-LOWER_IS_BETTER = {"hd95", "assd"}
+           "var_auroc_strat", "fail"]
+LOWER_IS_BETTER = {"hd95", "assd", "fail"}  # fail: share of seeds with Dice < 0.5 on the image (summarize_isic.py)
 
 
 def condition(name):
