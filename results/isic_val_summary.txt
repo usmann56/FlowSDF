@@ -1,0 +1,12 @@
+chose thresholds on validation, saved to results/isic_thresholds.json: {'e1': 0.02, 'e1cont': 0.0, 'e2': 0.0, 'e3': 0.0, 'e3b': 0.0}
+
+raw decoding, threshold chosen on validation; mean over seeds (fail: Dice < 0.5; hard10: contrast <= 11.6):
+        thresh    dice  dice_median  fail_rate     hd95     bf1  dice_hard10  var_auroc_strat  img_unc_auroc  dice_seed_sd  n_seeds
+cond                                                                                                                               
+e1        0.02  0.7686       0.9073     0.1667  35.4949  0.2519       0.2215           0.6266         0.7967        0.0282        3
+e1cont    0.00  0.7797       0.9191     0.1600  32.5608  0.2791       0.2127           0.6175         0.8176        0.0185        3
+e2        0.00  0.7827       0.9190     0.1667  33.4639  0.2939       0.2252           0.6129         0.8514        0.0088        3
+e3        0.00  0.7771       0.9180     0.1667  34.4451  0.2888       0.1977           0.6181         0.8334        0.0217        3
+e3b       0.00  0.7828       0.9225     0.1667  34.0189  0.2906       0.2154           0.6005         0.8332        0.0155        3
+
+wrote results/isic_val_best.csv (for stats_paired.py)
