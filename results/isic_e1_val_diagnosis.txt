@@ -1,0 +1,60 @@
+== runs/eval_isic/e1_val, thresh 0.02
+
+Dice per checkpoint (seed spread):
+                                                                    mean  median
+ckpt                                                                            
+0000_2026-12-06_02-59-55_isic_e1_seed0__checkpoint_epoch_0000044  0.7939  0.8904
+0001_2026-12-06_02-59-55_isic_e1_seed1__checkpoint_epoch_0000044  0.7739  0.9204
+0002_2026-12-06_02-59-55_isic_e1_seed2__checkpoint_epoch_0000044  0.7382  0.9110
+
+per-image Dice (mean over seeds): mean 0.7686, quantiles {0.05: 0.164, 0.1: 0.31, 0.25: 0.746, 0.5: 0.907, 0.75: 0.93, 0.9: 0.943}
+images with Dice < 0.5: 18 of 100; mean Dice of the rest 0.8839
+
+failure types (Dice < 0.5, first checkpoint's map):
+failure
+inverted    7
+under       6
+over        3
+empty       1
+shape       1
+
+Dice by true lesion area (fraction of the image):
+         count   mean
+gt_area              
+<5%          6  0.611
+5-15%       29  0.837
+15-35%      38  0.801
+35-60%      17  0.738
+>60%        10  0.593
+
+Dice by lesion touching the image border:
+                count   mean
+touches_border              
+False              83  0.779
+True               17  0.718
+
+Dice by contrast quartile (Lab Delta E lesion vs skin; NaN = no skin ring):
+                  count   mean
+contrast                      
+(0.679, 16.694]      25  0.458
+(16.694, 23.771]     25  0.839
+(23.771, 29.948]     25  0.857
+(29.948, 50.456]     25  0.920
+
+worst 12 images:
+               dice  gt_area  pred_area  contrast  touches_border   failure
+image                                                                      
+ISIC_0012346  0.000    0.048      0.000     0.680           False     empty
+ISIC_0019794  0.000    0.013      0.034    23.966           False      over
+ISIC_0021904  0.000    0.364      0.044     4.217           False  inverted
+ISIC_0036247  0.000    0.221      0.031     8.388           False     under
+ISIC_0021251  0.071    0.054      0.304    22.816           False      over
+ISIC_0021914  0.169    0.318      0.115     1.544           False     under
+ISIC_0016351  0.233    0.440      0.241    13.130           False     under
+ISIC_0021037  0.236    0.091      0.054     8.185           False     under
+ISIC_0036098  0.269    0.474      0.103     7.687           False  inverted
+ISIC_0012633  0.304    0.855      0.293    13.778            True  inverted
+ISIC_0021504  0.310    0.708      0.145     8.295            True  inverted
+ISIC_0036101  0.332    0.283      0.068     9.344           False     under
+
+wrote figures/isic_e1_val_worst.png
