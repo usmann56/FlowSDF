@@ -1,0 +1,11 @@
+
+raw decoding, threshold chosen on validation; mean over seeds (fail: Dice < 0.5; hard10: contrast <= 10.4):
+        thresh    dice  dice_median  fail_rate     hd95     bf1  dice_hard10  var_auroc_strat  img_unc_auroc  dice_seed_sd  n_seeds
+cond                                                                                                                               
+e1        0.02  0.7645       0.8915     0.1587  37.5130  0.2304       0.2680           0.6432         0.8215        0.0339        3
+e1cont    0.00  0.7782       0.9048     0.1510  34.7890  0.2538       0.2865           0.6394         0.8240        0.0226        3
+e2        0.00  0.7824       0.9118     0.1530  34.9304  0.2714       0.2721           0.6322         0.8438        0.0120        3
+e3        0.00  0.7704       0.9043     0.1620  35.6071  0.2629       0.2618           0.6449         0.8364        0.0248        3
+e3b       0.00  0.7806       0.9092     0.1527  35.3185  0.2680       0.2719           0.6277         0.8452        0.0204        3
+
+wrote results/isic_test_best.csv (for stats_paired.py)

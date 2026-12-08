@@ -1,0 +1,38 @@
+
+=== e2 - e1cont ===
+ thresh metric  ref_mean    diff   ci_lo  ci_hi  better      p  p_holm sig
+valbest   dice    0.8422  0.0101  0.0064 0.0142 164/200 0.0000  0.0000   *
+valbest   fail    0.0567 -0.0083 -0.0200 0.0017   6/200 0.2334  0.4635    
+valbest   hd95   30.4328 -0.4041 -1.0542 0.2619 142/200 0.2318  0.4635    
+valbest    bf1    0.2178  0.0223  0.0168 0.0281 136/200 0.0000  0.0000   *
+
+=== e3 - e1cont ===
+ thresh metric  ref_mean    diff       ci_lo   ci_hi  better      p  p_holm sig
+valbest   dice    0.8422 -0.0209 -2.8504e-02 -0.0141  94/200 0.0000  0.0000   *
+valbest   fail    0.0567  0.0183  6.6667e-03  0.0317   0/200 0.0039  0.0276   *
+valbest   hd95   30.4328  2.7239  1.7715e+00  3.8206  87/200 0.0000  0.0000   *
+valbest    bf1    0.2178  0.0073  4.9504e-05  0.0143 113/200 0.0421  0.1496 (*)
+
+=== e3b - e1cont ===
+ thresh metric  ref_mean    diff   ci_lo   ci_hi  better      p  p_holm sig
+valbest   dice    0.8422  0.0107  0.0070  0.0150 155/200 0.0000  0.0000   *
+valbest   fail    0.0567 -0.0133 -0.0250 -0.0033   8/200 0.0352  0.1496 (*)
+valbest   hd95   30.4328 -0.8840 -1.6312 -0.1677 141/200 0.0133  0.0799 (*)
+valbest    bf1    0.2178  0.0185  0.0131  0.0241 134/200 0.0000  0.0000   *
+
+=== e3 - e2 ===
+ thresh metric  ref_mean    diff   ci_lo   ci_hi better          p     p_holm sig
+valbest   dice    0.8523 -0.0310 -0.0398 -0.0229 38/200 0.0000e+00 0.0000e+00   *
+valbest   fail    0.0483  0.0267  0.0117  0.0433  2/200 1.8200e-03 1.4560e-02   *
+valbest   hd95   30.0287  3.1280  2.0467  4.3747 52/200 0.0000e+00 0.0000e+00   *
+valbest    bf1    0.2401 -0.0150 -0.0221 -0.0084 74/200 5.0000e-06 4.5000e-05   *
+
+=== e1cont - e1 ===
+ thresh metric  ref_mean    diff   ci_lo   ci_hi  better      p  p_holm sig
+valbest   dice    0.8133  0.0289  0.0224  0.0362 175/200 0.0000  0.0000   *
+valbest   fail    0.0733 -0.0167 -0.0317 -0.0033  12/200 0.0299  0.1496 (*)
+valbest   hd95   34.3662 -3.9334 -4.9318 -3.0067 174/200 0.0000  0.0000   *
+valbest    bf1    0.1937  0.0241  0.0156  0.0329 128/200 0.0000  0.0000   *
+
+* = significant after Holm correction over all rows; (*) = p < 0.05 uncorrected only.
+better = images where the first condition wins (lower is better for hd95/assd).
