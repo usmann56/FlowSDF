@@ -1,0 +1,10 @@
+chose thresholds on validation, saved to results/isic_thresholds_lcc.json: {'e1': 0.02, 'e1cont': 0.0, 'e2': 0.0, 'e3': 0.01, 'e3b': 0.0}
+
+lcc decoding, threshold chosen on validation; mean over seeds (fail: Dice < 0.5; hard10: contrast <= 11.6):
+        thresh    dice  dice_median  fail_rate     hd95     bf1  dice_hard10  var_auroc_strat  img_unc_auroc  dice_seed_sd  n_seeds
+cond                                                                                                                               
+e1        0.02  0.7674       0.9073     0.1700  36.8307  0.2519       0.2163           0.6262         0.7979        0.0281        3
+e1cont    0.00  0.7782       0.9191     0.1667  33.1084  0.2789       0.2061           0.6178         0.8296        0.0174        3
+e2        0.00  0.7812       0.9190     0.1733  34.5895  0.2940       0.2216           0.6128         0.8564        0.0068        3
+e3        0.01  0.7760       0.9144     0.1700  35.3685  0.2758       0.1932           0.6237         0.8351        0.0220        3
+e3b       0.00  0.7802       0.9225     0.1733  35.1513  0.2897       0.2112           0.6003         0.8457        0.0130        3
