@@ -11,7 +11,8 @@
 
 # ISIC evaluation of all conditions (E1, E1-cont, E2, E3, E3b; all seeds of a condition in one task), K=25,
 # all thresholds, maps saved (re-score later with --rescore). Run SPLIT=val first and choose every threshold
-# there; then SPLIT=test and SPLIT=ph2 once. Rough time per task: val ~0.5 h, test ~5 h, ph2 ~1 h.
+# there; then SPLIT=test and SPLIT=ph2 once. Rough time per task: val ~0.5 h, test ~5 h, ph2 ~1 h per 3 seeds;
+# checkpoints whose maps are already saved are only re-scored, not sampled again.
 set -e
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 source /data/users2/mnizam1/miniforge3/bin/activate flowsdf

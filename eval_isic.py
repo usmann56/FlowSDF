@@ -74,6 +74,8 @@ if __name__ == "__main__":
     parser.add_argument("--amp", action="store_true", help="bf16 inference")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--rescore", action="store_true", help="score the maps already saved under --out/maps")
+    parser.add_argument("--resample", action="store_true",
+                        help="sample again even where maps of a checkpoint already exist (default: reuse them)")
     parser.add_argument("--limit", type=int, default=None, help="only the first N images (for a quick check)")
     args = parser.parse_args()
 
@@ -106,12 +108,17 @@ if __name__ == "__main__":
             os.makedirs(map_dir, exist_ok=True)
             gen = torch.Generator(device=device).manual_seed(args.seed)
             for _, r in df_in.iterrows():
+                path = os.path.join(map_dir, f"{r['name']}.npz")
+                if os.path.exists(path) and not args.resample:  # already sampled (e.g. earlier seeds): reuse
+                    m = np.load(path)
+                    yield label, r, m["mmse"].astype(np.float32), m["var"].astype(np.float32)
+                    continue
                 img = cv2.imread(os.path.join(data_path, r["filename"]), cv2.IMREAD_COLOR)
                 samples = predict(net, img, args, cfg, gen, device)
                 mmse, var = samples.mean(0), samples.var(0)
-                np.savez_compressed(os.path.join(map_dir, f"{r['name']}.npz"), mmse=mmse.astype(np.float16),
-                                    var=var.astype(np.float16))
-                yield label, r, mmse, var
+                np.savez_compressed(path, mmse=mmse.astype(np.float16), var=var.astype(np.float16))
+                # score the stored float16 maps, so reused and fresh maps give identical metrics
+                yield label, r, mmse.astype(np.float16).astype(np.float32), var.astype(np.float16).astype(np.float32)
 
     rows = []
     for label, r, mmse, var in mmse_var_iter():

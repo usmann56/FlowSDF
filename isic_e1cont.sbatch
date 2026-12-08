@@ -9,7 +9,7 @@
 #SBATCH --array=0-2
 #SBATCH --output=/home/users/mnizam1/aip/FlowSDF/logs/%x-%A_%a.out
 
-# ISIC E1-cont, seeds 0-2: original loss, 15 more epochs (~2.8 h) from each seed's E1 epoch-30 checkpoint.
+# ISIC E1-cont, seeds 0-2 (later 3-4: --array=3-4): original loss, 15 more epochs (~2.8 h) from each seed's E1 epoch-30 checkpoint.
 # The control for E2/E3/E3b, which branch from the same checkpoints with the same budget. Needs no tuning, so
 # it can start as soon as E1 has written models_sanity/checkpoint_epoch_0000030.pt.
 set -e
