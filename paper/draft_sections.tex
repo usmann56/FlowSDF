@@ -1,0 +1,150 @@
+% Draft: evaluation protocol and results. Numbers come from results/paper_tables.md (make_paper_figures.py),
+% results/isic5_*_stats.txt, results/ws_test_stats.log and results/isic_e1_val_diagnosis.txt.
+% Tables are in results/paper_tables.tex; figures in figures/paper/. [TODO] marks facts to fill in or check.
+
+\subsection{Evaluation protocol}
+\label{sec:protocol}
+
+\paragraph{Conditions.}
+All boundary-loss variants are fine-tuned from the same base model. E1 is FlowSDF trained with its original
+flow-matching loss (45 epochs on ISIC 2018). From each seed's epoch-30 E1 checkpoint we branch four runs with an
+identical budget of 15 further epochs: E1-cont (original loss only, the control), E2 (boundary-band loss with
+uniform weights), E3 (weights $1+\gamma U$ with $U$ the per-pixel sample variance) and E3b (the same with the
+predictive entropy). Comparing every variant with E1-cont rather than with E1 separates the effect of the loss
+from the effect of training longer. Band width and loss weight ($\delta=4$, $\lambda=0.1$) were tuned for E2 and
+$\gamma$ separately for E3 ($0.5$) and E3b ($1$), all on the ISIC validation split.
+
+\paragraph{Data.}
+ISIC 2018 Task 1: 2594 training images, the official 100 validation and 1000 test images, resized to
+$256\times256$. PH2 (200 dermoscopic images, a different clinic and device) is used only as an external test set,
+with no tuning or retraining. [TODO: state the PH2 source used (Zenodo copy, DOI 10.5281/zenodo.17498821).]
+MoNuSeg: [TODO: split sizes as in the MoNuSeg section; test = 14 images].
+
+\paragraph{Prediction and decoding.}
+Each image is segmented by drawing $K=25$ SDF samples (4 ODE steps) and averaging them (MMSE); the per-pixel
+variance across samples is the uncertainty map. The lesion is $\{\hat{s}\le t\}$. The threshold $t$ is chosen per
+condition on ISIC validation (best mean Dice) and then applied unchanged to ISIC test and PH2, which are each
+scored once. Largest-component post-processing changed test Dice by at most 0.002 and did not change the order
+of conditions, so we report the raw decoding.
+
+\paragraph{Metrics.}
+Dice, HD95, boundary F1 (BF1, tolerance 2 px), the failure rate (share of images with Dice $<0.5$) and,
+for uncertainty, the AUROC with which the image's mean per-pixel variance flags failed images (per seed, then
+averaged). On MoNuSeg we additionally report AJI~\cite{kumar2017}.
+
+\paragraph{Statistics.}
+Every condition is trained with 5 seeds (MoNuSeg: 2), and seed $s$ of every variant starts from the same E1
+checkpoint, so comparisons are paired both by image and by seed. We report two kinds of uncertainty, because they
+answer different questions. The \emph{image-level} interval (bootstrap over images, sign-flip permutation test,
+Holm correction) treats the trained models as fixed: it asks whether these particular models differ. The
+\emph{seed-level} interval treats the training run as random: a two-level bootstrap that resamples seeds and then
+images within each seed, together with a paired $t$-test over the per-seed means and the number of seeds in which
+the variant wins. Only the second supports a claim that a training method helps, and we base our conclusions on
+it. With 1000 test images the image-level test detects differences far smaller than the run-to-run variation of
+the training itself (Section~\ref{sec:res-isic}).
+
+\section{Results}
+
+\subsection{Boundary losses on ISIC 2018 and PH2}
+\label{sec:res-isic}
+
+Table~[TODO: ref Table 1] gives the five conditions on ISIC test and PH2, and Table~[TODO: ref Table 2] and
+Fig.~\ref{fig:seed-effects} the paired differences to E1-cont.
+
+\paragraph{Region overlap does not change.}
+None of the boundary losses improves Dice in a way that holds across training runs. E2 is $+0.002$ Dice above
+E1-cont on ISIC test, but better in only 2 of 5 seeds, with a seed-level 95\% CI of $[-0.004, +0.010]$
+($p_\mathrm{seed}=0.60$); on PH2 it is $+0.006$, 3 of 5 seeds, CI $[-0.005, +0.019]$. E3b behaves the same
+(test $+0.004$, CI $[-0.000, +0.009]$). The image-level test calls several of these differences significant
+(e.g.\ E2 test Dice, $p_\mathrm{Holm}=0.014$), but with 3 seeds that apparent gain came from a single E1-cont run
+that ended 0.04 Dice below its siblings, and it did not survive adding two seeds. Even continuing to train with
+the original loss (E1-cont vs.\ E1) is $+0.012$ Dice at the image level but not significant at the seed level
+(3 of 5 seeds, CI $[-0.016, +0.038]$): seed-to-seed variation of a few Dice points dominates every effect we
+study.
+
+\paragraph{Boundary alignment improves.}
+The metric a boundary loss targets moves consistently. E2 raises BF1 by $+0.023$ on ISIC test (0.254 to 0.277,
+about 9\% relative), better than E1-cont in 5 of 5 seeds, seed-level CI $[+0.012, +0.033]$; on validation by
+$+0.017$ (5 of 5) and on the external PH2 set by $+0.020$ (4 of 5, CI $[+0.005, +0.035]$). E2 is the only variant
+whose seed-level BF1 interval excludes zero on both test sets. The seed-level $t$-test on ISIC test gives
+$p=0.017$, which does not survive Holm correction over all 20 seed-level comparisons; we therefore report the BF1
+gain as consistent across seeds and datasets rather than as significant.
+
+\paragraph{Uncertainty weighting adds nothing over a uniform band.}
+Weighting the band by sample variance (E3) never improves on uniform weights: its BF1 gain is about half of
+E2's (test $+0.013$, CI $[-0.006, +0.029]$), and its Dice is the most variable across seeds (SD 0.023 on test,
+0.031 on PH2), mainly because one of the five runs ended 0.04 Dice below E2 on test and 0.08 on PH2. Entropy weights (E3b) are
+indistinguishable from uniform ones (BF1 $+0.022$ vs.\ $+0.023$; Dice within 0.002). The hypothesis motivating
+this work, that concentrating the boundary loss where the model is uncertain helps, is therefore not supported.
+E2 also has the smallest seed spread on every split (test Dice SD 0.010 vs.\ 0.019 for E1-cont, PH2 0.013 vs.\
+0.022), but with 5 seeds this is not significant ($F$-test $p=0.13$), and we note it only as a trend.
+
+\paragraph{What the boundary losses cannot fix.}
+The failure rate is about 15\% on ISIC test for every condition (Table~[TODO]). These failures are whole-lesion
+errors, not boundary errors. On validation (E1, 18 failed images) the model segments the wrong region or only the
+dark core of the lesion, misses near-invisible lesions, or is misled by vignetting, rulers and the dermoscope
+border; Dice in the lowest-contrast quartile (lesion-to-skin CIE76 $\Delta E\le16.7$) is 0.46 against 0.92 in
+the highest (Fig.~[TODO: ref isic_e1_val_worst]). A loss acting on a band of a few pixels around the predicted
+contour has no lever on these cases.
+
+\subsection{Sample variance flags failed images}
+\label{sec:res-unc}
+
+Although uncertainty is not useful as a loss weight, it is useful at test time. The image's mean per-pixel sample
+variance separates failed from successful images with AUROC $0.83$--$0.85$ on ISIC test and $0.95$--$0.96$ on PH2
+for every condition (Table~[TODO], Fig.~\ref{fig:uncertainty}). As a referral rule (E2, per seed, then averaged): sending
+the 20\% most uncertain ISIC test images for review catches 63\% of the failed images (30\%: 77\%), against a
+failure rate of 15\%; on PH2, the 10\% most uncertain images contain 83\% of the failures. Pixel-level, variance is only a moderate
+predictor of where errors occur (stratified AUROC about 0.63), so its value is in deciding \emph{which image} to
+check rather than \emph{where} in it.
+
+\subsection{On MoNuSeg, decoding matters more than the loss}
+\label{sec:res-ws}
+
+FlowSDF's ground-truth SDF is exactly zero on the contact line between touching nuclei, so thresholding the
+predicted SDF and taking connected components merges neighbours: with $t=0$, 20\% of ground-truth nuclei on the
+MoNuSeg test set are merged with another (Table~[TODO: ref Table 3]); with $t=0.05$, which maximises Dice, 51\%
+are and AJI drops to 0.35. Decoding the same SDF with a marker-controlled watershed (markers $\hat{s}\le-0.04$,
+h-minima 0.05, foreground $\hat{s}\le0.05$, all chosen on validation) cuts merged nuclei to 8\% and raises AJI
+from 0.558 to 0.636 ($+0.077$, 95\% CI $[+0.064,+0.094]$, all 14 test images improve,
+$p_\mathrm{Holm}=0.004$), with Dice $+0.019$ over thresholding at $t=0$ (Fig.~\ref{fig:watershed}). The model is
+not retrained. Under watershed decoding the boundary-loss variants are indistinguishable from E1-cont (AJI
+0.632--0.635 vs.\ 0.636; E2 $-0.001$, CI $[-0.003, +0.002]$), so the gap between conditions under connected
+components (AJI 0.479--0.486 vs.\ 0.558) reflects how their SDFs interact with a fixed threshold, not better or
+worse segmentation.
+
+\subsection{Summary}
+A uniform boundary band improves boundary alignment (BF1 $+0.02$, consistent across seeds and on an external
+dataset) without changing region overlap; weighting the band by variance or entropy adds nothing. Most remaining
+errors are whole-object failures, which the sample variance flags reliably. For instance segmentation, decoding
+the SDF with a watershed brings a larger gain than any of the losses. Finally, image-level tests on large test sets
+overstate differences between training methods: several conclusions reverse once the training seed is treated
+as a source of variance.
+
+% ------------------------------------------------------------------ figures
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/paper/fig_seed_effects.pdf}
+  \caption{Paired difference to E1-cont per training seed (circles; each seed starts from the same E1
+  checkpoint as its E1-cont run), with the mean and 95\% CI over seeds and images (diamond and bar). Top: Dice
+  scatters around zero for every variant. Bottom: BF1 is above zero for E2 in 5 of 5 seeds on ISIC test and
+  4 of 5 on PH2.}
+  \label{fig:seed-effects}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/paper/fig_uncertainty.pdf}
+  \caption{Left: image-level sample variance against Dice (E2, ISIC test, 5 seeds); failed images
+  (Dice $<0.5$) concentrate at high variance. Right: flagging failed images by variance, pooled over seeds;
+  AUROC is mean $\pm$ SD over seeds.}
+  \label{fig:uncertainty}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.8\linewidth]{figures/paper/fig_watershed.pdf}
+  \caption{MoNuSeg test, E1-cont: connected components at $t=0$ vs.\ marker-controlled watershed on the same
+  predicted SDF. Each line is one image (mean of 2 seeds); horizontal bars are means.}
+  \label{fig:watershed}
+\end{figure}
