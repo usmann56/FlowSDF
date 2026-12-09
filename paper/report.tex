@@ -1,0 +1,301 @@
+\documentclass[conference]{IEEEtran}
+% CSC 8260 final report. Compile with pdflatex (Overleaf: upload this file and figures/paper/report_*.pdf).
+% Numbers: results/report_tables.tex, results/isic5_*_stats.txt, results/ws_test_stats.log (make_paper_figures.py).
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../figures/paper/}{figures/}}
+
+\begin{document}
+
+\title{Does Uncertainty Tell a Flow-Matching Segmenter Where to Look?\\
+A Controlled Study of Boundary Supervision for FlowSDF}
+
+\author{\IEEEauthorblockN{Mohammad Usman Nizam, Sattwik Bhattacharjee, Samuel Raju Parisa}
+\IEEEauthorblockA{Department of Computer Science, Georgia State University, Atlanta, GA, USA\\
+CSC 8260, Fall 2026}}
+
+\maketitle
+
+\begin{abstract}
+FlowSDF segments medical images by flow matching on signed distance functions (SDFs) and yields a per-pixel
+uncertainty map by sampling. We tested whether this uncertainty can direct training: we added a boundary-band loss
+to FlowSDF and weighted it by the model's sample variance or predictive entropy, and compared it with a uniform band
+and with continued training under the original loss from the same checkpoints. On ISIC 2018 (official 1000-image
+test set) and the external PH2 set, with five seeds per condition and seed-level statistics, the uniform band raised
+boundary F1 by 0.020--0.023 (better in 5 of 5 seeds on ISIC, 4 of 5 on PH2) but left Dice, HD95 and the failure rate
+unchanged; uncertainty weighting added nothing over uniform weights. The reason is the error structure: about 15\%
+of test images, and 80\% of the lowest-contrast decile, fail as whole lesions (wrong region, dark core only, missed
+lesion), which a loss acting on a few pixels around the contour cannot reach and which the within-model variance does
+not single out during training. The same variance is, however, a reliable failure detector at test time (AUROC 0.84
+on ISIC, 0.96 on PH2). We also show that per-image significance tests on large test sets overstate differences
+between training methods. Finally, on MoNuSeg, decoding the predicted SDF with a marker-controlled watershed raises
+aggregated Jaccard from 0.558 to 0.636 without retraining, a larger gain than any loss we tried.
+\end{abstract}
+
+\section{Introduction}
+
+Skin-lesion segmentation from dermoscopy is a step toward melanoma screening; its hard cases are lesions with
+low-contrast, fuzzy or occluded borders, where segmenters place the contour inaccurately or miss the lesion. Region
+metrics such as Dice can hide such contour errors, which motivated our focus on boundary quality.
+
+\textbf{Baseline.} U-Net~\cite{unet} is the reference discriminative segmenter. We did not retrain it and cite
+reported results: a U-Net with tuned training reached a thresholded Jaccard (TJ) of 0.775 on the ISIC 2018
+challenge~\cite{guth}, and in the MedFlowSeg benchmark~\cite{medflowseg} FlowSDF outperforms U-Net (ACDC Dice 91.4
+vs.\ 87.6). These numbers use other training schedules and resolutions and serve as context, not as a matched
+comparison.
+
+\textbf{Target.} FlowSDF~\cite{flowsdf} (IJCV 2025) learns, by conditional flow matching~\cite{lipman,rectified},
+a velocity field that transports Gaussian noise to the truncated SDF of the mask given the image; the mask is the
+zero sub-level set. Sampling $K$ times gives a mean (MMSE) prediction and a variance map. FlowSDF is our Target and
+code base because it has an official implementation; the more recent MedFlowSeg~\cite{medflowseg} has no public code
+and serves as state-of-the-art context.
+
+\textbf{Support.} Our loss combines three ideas: supervising a band around the contour, as in boundary
+losses~\cite{kervadec}; reweighting hard pixels, as focal loss does for dense detection~\cite{focal}; and using
+predictive uncertainty to decide where the model is unsure~\cite{kendall}.
+
+\textbf{Novelty and contributions.} FlowSDF's uncertainty is used only for display; we test whether it can tell the
+model which boundary pixels deserve more supervision, at no inference cost. (i) We design a boundary-band loss on
+FlowSDF's one-step SDF estimate with uniform, variance and entropy weights and evaluate it in a controlled ablation
+with a matched-budget control, five seeds and an external test set. (ii) We report that the uncertainty-weighted
+variants do not improve over a uniform band and explain why, from the structure of the errors. (iii) We show that
+sample variance flags failed images reliably, and (iv) that on touching nuclei a watershed decoding of the same SDF
+improves instance quality more than any loss.
+
+\section{Methods}
+
+\subsection{FlowSDF}
+Let $m_1$ be the ground-truth SDF (negative inside, truncated at $\tau$ px and scaled to $[-1,1]$), $m_0\sim
+\mathcal{N}(0,I)$, $t\sim\mathcal{U}[0,1]$ and $m_t=t\,m_1+(1-(1-\sigma_{\min})t)\,m_0$. FlowSDF trains a U-Net
+$v_\theta$ conditioned on image $x$ with
+\begin{equation}
+\mathcal{L}_\mathrm{CFM}=\mathbb{E}\,\big\|v_\theta(m_t,t,x)-(m_1-(1-\sigma_{\min})m_0)\big\|^2 ,
+\end{equation}
+and segments by integrating $\dot m=v_\theta(m,t,x)$ from $t=0$ to $1$ (4 ODE steps), $K=25$ times; the
+prediction is $\hat s=\frac1K\sum_k m_1^{(k)}$, the uncertainty $\mathrm{Var}_k[m_1^{(k)}]$, and the lesion
+$\{\hat s\le t^\star\}$.
+
+\subsection{Uncertainty-weighted boundary supervision}
+During training the one-step estimate of the clean SDF is $\hat m_1=m_t+(1-t)\,v_\theta(m_t,t,x)$. We turn it into
+an inside probability $p=\sigma(-k\hat m_1)$ and compare it with the mask $y=\mathbb{1}[m_1\le0]$ by binary
+cross-entropy $\ell$, only in the band $B=\{|m_1|\le\delta/\tau\}$ and only for $t\ge t_{\min}$, where $\hat m_1$ is
+no longer a blurred average. Each band pixel gets weight $w=1+\gamma\,\mathrm{sg}[\tilde U]$ ($\mathrm{sg}$: stop
+gradient; $\tilde U$: $U$ normalised to mean 1 over the band and clipped at 10):
+\begin{equation}
+\mathcal{L}=\mathcal{L}_\mathrm{CFM}+\lambda\,\frac{\sum_i B_i w_i\,\ell(p_i,y_i)}{\sum_i B_i w_i+\epsilon}.
+\end{equation}
+\textbf{E2} uses $U=0$ (uniform band); \textbf{E3} the variance of four extra one-step estimates with fresh
+$(t,m_0)$ draws (no gradient); \textbf{E3b} the binary entropy of $p$. The deployed network is unchanged.
+
+\subsection{Watershed decoding (MoNuSeg)}
+Because the ground-truth SDF is exactly zero on contact lines between touching nuclei, any threshold $t^\star\ge0$
+merges neighbours under connected components (CC). We instead seed a marker-controlled watershed on $\hat s$ with
+markers $\{\hat s\le-0.04\}$ (h-minima $0.05$) inside the foreground $\{\hat s\le0.05\}$; all three values were
+chosen on validation. This changes only post-processing.
+
+\subsection{Protocol}
+\textbf{Conditions.} E1 is FlowSDF with its original loss. From each seed's epoch-30 E1 checkpoint we train four
+branches for 15 more epochs with identical settings: E1-cont (original loss: the control), E2, E3 and E3b.
+Comparing with E1-cont separates the loss from the extra training.
+\textbf{Data.} ISIC 2018 Task 1~\cite{isic}: 2594 training images, the official 100 validation and 1000 test images;
+PH2~\cite{ph2} (200 images, other clinic and device) for external testing only (we used a public mirror of PH2, as
+the official page is offline~\cite{ph2zenodo}). Images are resized to $256\times256$, $\tau=32$.
+MoNuSeg~\cite{monuseg}: 30 training, 7 validation, 14 test images, $128\times128$ crops, $\tau=15$.
+\textbf{Tuning.} On ISIC validation: $\delta\in\{4,8,16\}$, $\lambda\in\{0.05,0.1,0.2\}$ for E2 (chosen $\delta=4$,
+$\lambda=0.1$), then $\gamma\in\{0.5,1,2\}$ for E3 ($0.5$) and E3b ($1$); $t_{\min}=0.5$, $k=12.8$. The threshold
+$t^\star$ is chosen per condition on validation; test and PH2 are scored once.
+\textbf{Metrics.} Dice, HD95, boundary F1 (BF1, 2-px tolerance), TJ (challenge metric), failure rate (Dice $<0.5$),
+Dice on the lowest-contrast decile (lesion-vs-skin CIE76 $\Delta E$), and the AUROC with which the image's mean
+variance flags failed images; on MoNuSeg, aggregated Jaccard (AJI)~\cite{monuseg}.
+\textbf{Statistics.} Seed $s$ of every branch starts from the same checkpoint, so comparisons are paired by seed and
+image. A per-image test (bootstrap, sign-flip permutation, Holm correction~\cite{holm}) treats the five trained
+models as fixed; it asks whether \emph{these} models differ. Whether a \emph{method} helps requires treating the
+training run as random: we report seeds won out of five, a paired $t$-test over per-seed means and a two-level
+bootstrap CI (seeds, then images)~\cite{hierboot}, and base our conclusions on these.
+\textbf{Compute.} On one NVIDIA A40 (bf16, batch 4) an epoch takes 665\,s: E1 (45 epochs, $\approx$29k steps)
+takes about 8.3\,h, an E1-cont or E2 branch about 2.8\,h; E3 needs four extra forward passes per step. Five seeds of
+all conditions, tuning and evaluation came to roughly 170 A40 GPU-hours [TODO: confirm with sacct].
+FlowSDF's original MoNuSeg schedule (30k epochs) was out of reach, so ISIC models are trained far shorter than
+published segmenters.
+
+\section{Experimental Results}
+
+\begin{table*}[t]
+\caption{ISIC 2018 test (1000 images) and PH2 (200, external). Mean $\pm$ SD over 5 seeds; threshold chosen per
+condition on ISIC validation. Fail: Dice $<0.5$. TJ: thresholded Jaccard. Unc.\ AUROC: image variance flagging
+failed images. Bold: best mean (differences in Dice, HD95 and failure rate are within seed noise, see text).}
+\label{tab:isic}
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llccccccc}
+\toprule
+ & & Dice $\uparrow$ & BF1 $\uparrow$ & HD95 $\downarrow$ & Fail (\%) $\downarrow$ & Dice, low-contr.\ 10\% $\uparrow$ & TJ $\uparrow$ & Unc.\ AUROC $\uparrow$ \\
+\midrule
+\multirow{5}{*}{\rotatebox{90}{ISIC test}} & E1 (base) & 0.771{\tiny$\pm$0.026} & 0.253{\tiny$\pm$0.052} & 36.9{\tiny$\pm$3.2} & 15.7{\tiny$\pm$3.3} & 0.269{\tiny$\pm$0.068} & 0.604{\tiny$\pm$0.035} & 0.83{\tiny$\pm$0.02} \\
+ & E1-cont & 0.783{\tiny$\pm$0.019} & 0.254{\tiny$\pm$0.023} & \textbf{34.5{\tiny$\pm$0.9}} & 14.6{\tiny$\pm$1.9} & \textbf{0.308{\tiny$\pm$0.053}} & 0.621{\tiny$\pm$0.023} & 0.83{\tiny$\pm$0.03} \\
+ & E2 uniform & 0.785{\tiny$\pm$0.010} & \textbf{0.277{\tiny$\pm$0.019}} & 34.5{\tiny$\pm$0.9} & 14.8{\tiny$\pm$1.3} & 0.291{\tiny$\pm$0.033} & \textbf{0.627{\tiny$\pm$0.012}} & 0.84{\tiny$\pm$0.02} \\
+ & E3 variance & 0.780{\tiny$\pm$0.023} & 0.267{\tiny$\pm$0.016} & 34.6{\tiny$\pm$2.6} & 15.1{\tiny$\pm$2.5} & 0.284{\tiny$\pm$0.068} & 0.621{\tiny$\pm$0.028} & 0.85{\tiny$\pm$0.02} \\
+ & E3b entropy & \textbf{0.787{\tiny$\pm$0.017}} & 0.276{\tiny$\pm$0.013} & 34.6{\tiny$\pm$1.5} & \textbf{14.5{\tiny$\pm$2.0}} & 0.302{\tiny$\pm$0.059} & 0.626{\tiny$\pm$0.020} & \textbf{0.85{\tiny$\pm$0.02}} \\
+\midrule
+\multirow{5}{*}{\rotatebox{90}{PH2}} & E1 (base) & 0.827{\tiny$\pm$0.037} & 0.208{\tiny$\pm$0.025} & 32.3{\tiny$\pm$3.9} & 6.3{\tiny$\pm$3.5} & 0.699{\tiny$\pm$0.074} & 0.643{\tiny$\pm$0.055} & 0.95{\tiny$\pm$0.02} \\
+ & E1-cont & 0.841{\tiny$\pm$0.022} & 0.214{\tiny$\pm$0.022} & 30.2{\tiny$\pm$1.9} & 5.3{\tiny$\pm$1.8} & 0.721{\tiny$\pm$0.035} & 0.674{\tiny$\pm$0.042} & 0.95{\tiny$\pm$0.01} \\
+ & E2 uniform & 0.847{\tiny$\pm$0.013} & \textbf{0.233{\tiny$\pm$0.019}} & 30.3{\tiny$\pm$1.3} & 5.0{\tiny$\pm$1.2} & 0.720{\tiny$\pm$0.019} & 0.684{\tiny$\pm$0.024} & \textbf{0.96{\tiny$\pm$0.01}} \\
+ & E3 variance & 0.833{\tiny$\pm$0.031} & 0.225{\tiny$\pm$0.008} & 31.5{\tiny$\pm$3.4} & 6.2{\tiny$\pm$2.9} & 0.700{\tiny$\pm$0.069} & 0.664{\tiny$\pm$0.046} & 0.95{\tiny$\pm$0.02} \\
+ & E3b entropy & \textbf{0.849{\tiny$\pm$0.013}} & 0.232{\tiny$\pm$0.012} & \textbf{29.7{\tiny$\pm$1.1}} & \textbf{4.5{\tiny$\pm$1.8}} & \textbf{0.731{\tiny$\pm$0.029}} & \textbf{0.687{\tiny$\pm$0.026}} & 0.95{\tiny$\pm$0.01} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{report_seed.pdf}
+\caption{Difference to E1-cont per training seed (circles; each paired with the E1-cont run from the same
+checkpoint), mean and 95\% CI over seeds and images (diamond, bar); top numbers: seeds better than E1-cont. Dice
+scatters around zero; BF1 is above zero for E2 in 5/5 seeds on ISIC and 4/5 on PH2.}
+\label{fig:seed}
+\end{figure*}
+
+\subsection{Boundary losses on ISIC 2018 and PH2}
+Table~\ref{tab:isic} and Fig.~\ref{fig:seed} summarise the five conditions.
+
+\textbf{Region overlap does not change.} E2 is $+0.002$ Dice above E1-cont on ISIC test, better in 2 of 5 seeds,
+seed-level CI $[-0.004,+0.010]$ ($p=0.60$); on PH2 $+0.006$, 3 of 5, CI $[-0.005,+0.019]$. E3b behaves alike.
+The per-image test calls the E2 test gain significant ($p_\mathrm{Holm}=0.014$), and with our first three seeds it
+looked convincing, but it came from one E1-cont run that ended 0.04 Dice below its siblings. Even continued
+training (E1-cont vs.\ E1) is not significant at the seed level (3 of 5 seeds, CI $[-0.016,+0.038]$): run-to-run
+variation of a few Dice points dominates every effect we study. As the proposal review anticipated, HD95 does not
+move either.
+
+\textbf{Boundary alignment improves.} E2 raises BF1 from 0.254 to 0.277 on ISIC test (5 of 5 seeds, CI
+$[+0.012,+0.033]$), by $+0.017$ on validation (5 of 5) and by $+0.020$ on PH2 (4 of 5, CI $[+0.005,+0.035]$); it is
+the only variant whose seed-level interval excludes zero on both test sets. The $t$-test gives $p=0.017$ on ISIC,
+which does not survive correction over all 20 seed-level comparisons, so we call the gain consistent rather than
+significant. This partly confirms our hypothesis: contour accuracy improves while overlap is preserved.
+
+\textbf{Uncertainty weighting adds nothing.} E3's BF1 gain is about half of E2's (CI $[-0.006,+0.029]$) and its
+Dice is the most seed-dependent (SD 0.023 on ISIC, 0.031 on PH2; one run ended 0.04 below E2 on ISIC and 0.08 on
+PH2). Entropy weights (E3b) are indistinguishable from uniform ones. The uniform band also had the smallest seed
+spread on every split (ISIC Dice SD 0.010 vs.\ 0.019 for E1-cont), but with five seeds this is only a trend
+($F$-test $p=0.13$).
+
+\textbf{Why the scores barely move.} Answering the question raised at our presentation, three observations explain
+it. (1)~\emph{The errors that dominate Dice are not boundary errors.} About 15\% of ISIC test images fail
+(Dice $<0.5$) under every condition, and these failures are whole lesions: on validation, the model segmented the
+wrong region or only the dark core, missed near-invisible lesions, or followed vignetting, rulers or the dermoscope
+border. In the lowest-contrast decile 78--82\% of images fail and Dice is 0.27--0.31 for all conditions; the
+boundary losses do not help there (E2 $-0.017$, CI $[-0.047,+0.014]$). A loss on a 4-px band around the true contour
+has no lever on a prediction that is far from that contour. (2)~\emph{The uncertainty points at the wrong place.}
+The sample variance that E3 uses measures disagreement among samples of one model; it is high along the predicted
+edge and low where the model is confidently wrong, so inside the band it largely re-weights pixels that the uniform
+band already covers. Whole-lesion failures are model-level (epistemic) errors~\cite{kendall}: different seeds make
+different ones, while each model's samples agree. (3)~\emph{Where the boundary does improve, Dice is insensitive.}
+Successful images already reach a median Dice of about 0.91; a BF1 gain at 2-px tolerance moves a few contour pixels
+of a lesion that is typically tens of pixels across, a change of a fraction of a Dice point. Absolute scores are
+also limited by the short training schedule (TJ 0.62--0.63 vs.\ 0.775 reported for a well-tuned U-Net~\cite{guth}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{report_unc.pdf}
+\caption{Left: image variance vs.\ Dice (E2, ISIC test, 5 seeds); failed images (orange) concentrate at high
+variance. Right: ROC for flagging failed images; AUROC averaged over seeds.}
+\label{fig:unc}
+\end{figure}
+
+\subsection{Sample variance flags failed images}
+Although uncertainty did not help as a loss weight, it is useful at test time. The image's mean variance separates
+failed from successful images with AUROC 0.83--0.85 on ISIC and 0.95--0.96 on PH2 for every condition
+(Table~\ref{tab:isic}, Fig.~\ref{fig:unc}). As a referral rule, sending the 20\% most uncertain ISIC images for
+review catches 63\% of the failures (30\%: 77\%); on PH2 the 10\% most uncertain contain 83\%. Pixel-wise, variance
+predicts error locations only moderately (stratified AUROC $\approx$0.63): it tells \emph{which image} to check
+rather than \emph{where}.
+
+\begin{table}[t]
+\caption{MoNuSeg test (14 images, 2 seeds): the same predicted SDF decoded by connected components (CC) or
+watershed (WS). Merged: GT nuclei whose best-overlapping prediction also best overlaps another nucleus.}
+\label{tab:ws}
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{3}{c}{AJI $\uparrow$} & Merged (\%) $\downarrow$ \\ \cmidrule(lr){2-4}\cmidrule(lr){5-5}
+ & CC $t{=}0$ & CC $t{=}0.05$ & WS & CC $t{=}0$ $\to$ WS \\
+\midrule
+E1-cont & 0.558 & 0.346 & \textbf{0.636} & 20 $\to$ 8 \\
+E2 uniform & 0.479 & 0.356 & \textbf{0.635} & 35 $\to$ 8 \\
+E3 variance & 0.486 & 0.353 & \textbf{0.632} & 33 $\to$ 8 \\
+E3b entropy & 0.480 & 0.361 & \textbf{0.633} & 34 $\to$ 8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{report_ws.pdf}
+\caption{MoNuSeg test, E1-cont: per-image AJI and share of merged nuclei, CC at $t=0$ vs.\ watershed (lines: images,
+mean of 2 seeds; bars: means).}
+\label{fig:ws}
+\end{figure}
+
+\subsection{On touching nuclei, decoding matters more than the loss}
+We ran the same ablation first on MoNuSeg, where nuclei touch. With CC decoding, 20--35\% of nuclei are merged at
+$t=0$ and up to 51\% at $t=0.05$ (Table~\ref{tab:ws}). The watershed cuts merges to 8\% and raises E1-cont's AJI
+from 0.558 to 0.636 ($+0.077$, 95\% CI $[+0.064,+0.094]$, all 14 images improve, $p_\mathrm{Holm}=0.004$) and Dice
+by $+0.019$, without retraining (Fig.~\ref{fig:ws}). Under watershed decoding the loss variants are
+indistinguishable (AJI 0.632--0.636; E2 vs.\ E1-cont $-0.001$, CI $[-0.003,+0.002]$): their apparent deficit under
+CC reflects how their SDFs interact with a fixed threshold, not worse segmentation.
+
+\section{Conclusion}
+We asked whether FlowSDF's own uncertainty can tell it which boundary pixels deserve more supervision. In a
+controlled ablation with a matched-budget control, five seeds, an external test set and seed-level statistics, the
+answer is no: a uniform boundary band improves boundary F1 by about 0.02, consistently across seeds and on PH2, but
+neither it nor its variance- or entropy-weighted versions change Dice, HD95 or the failure rate. The scores are
+limited by whole-lesion failures, concentrated in low-contrast images, which a boundary loss cannot reach and which
+within-model variance does not single out during training; at test time, however, the same variance flags these
+failures with AUROC 0.84--0.96. On touching nuclei, a watershed decoding of the SDF gives a larger gain (AJI
+$+0.08$) than any loss. Methodologically, per-image tests on 1000 images reported gains that disappeared once the
+training seed was treated as random. \textbf{Future work}: target model-level errors directly, by ensembling
+seeds and using between-model disagreement both as the prediction and as the uncertainty (all five seeds' maps
+are already saved, so this needs no retraining), together with test-time augmentation, longer training and
+colour-constancy preprocessing for low-contrast lesions.
+
+\textbf{Supplementary material.} Code, configurations, job scripts and all per-image results:
+\url{https://github.com/usmann56/FlowSDF} (branch \texttt{reproduce-baseline}). Data: ISIC 2018 Task 1
+(\url{https://challenge.isic-archive.com/data/}), PH2~\cite{ph2zenodo}, MoNuSeg~\cite{monuseg}.
+
+\begin{thebibliography}{99}\footnotesize
+\bibitem{unet} O. Ronneberger, P. Fischer, and T. Brox, ``U-Net: Convolutional networks for biomedical image
+segmentation,'' in \emph{MICCAI}, 2015.
+\bibitem{flowsdf} L. Bogensperger, D. Narnhofer, A. Falk, K. Schindler, and T. Pock, ``FlowSDF: Flow matching for
+medical image segmentation using distance transforms,'' \emph{Int. J. Comput. Vis.}, 2025,
+doi:10.1007/s11263-025-02373-y.
+\bibitem{medflowseg} Z. Chen, R. Hu, and L. Zhang, ``MedFlowSeg: Flow matching for medical image segmentation with
+frequency-aware attention,'' arXiv:2604.19675, 2026.
+\bibitem{guth} F. Guth and T. E. de Campos, ``Skin lesion segmentation using U-Net and good training strategies,''
+arXiv:1811.11314, 2018.
+\bibitem{kervadec} H. Kervadec, J. Bouchtiba, C. Desrosiers, E. Granger, J. Dolz, and I. Ben Ayed, ``Boundary loss
+for highly unbalanced segmentation,'' in \emph{MIDL}, PMLR 102, pp.~285--296, 2019.
+\bibitem{focal} T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Doll\'ar, ``Focal loss for dense object
+detection,'' in \emph{ICCV}, 2017.
+\bibitem{kendall} A. Kendall and Y. Gal, ``What uncertainties do we need in Bayesian deep learning for computer
+vision?'' in \emph{NeurIPS}, 2017.
+\bibitem{lipman} Y. Lipman, R. T. Q. Chen, H. Ben-Hamu, M. Nickel, and M. Le, ``Flow matching for generative
+modeling,'' in \emph{ICLR}, 2023.
+\bibitem{rectified} X. Liu, C. Gong, and Q. Liu, ``Flow straight and fast: Learning to generate and transfer data
+with rectified flow,'' in \emph{ICLR}, 2023.
+\bibitem{isic} N. Codella \emph{et al.}, ``Skin lesion analysis toward melanoma detection 2018: A challenge hosted
+by the International Skin Imaging Collaboration (ISIC),'' arXiv:1902.03368, 2019.
+\bibitem{ph2} T. Mendon\c{c}a, P. M. Ferreira, J. S. Marques, A. R. S. Marcal, and J. Rozeira, ``PH$^2$---A
+dermoscopic image database for research and benchmarking,'' in \emph{IEEE EMBC}, 2013.
+\bibitem{ph2zenodo} PH$^2$ dataset mirror, Zenodo, doi:10.5281/zenodo.17498821.
+\bibitem{monuseg} N. Kumar, R. Verma, S. Sharma, S. Bhargava, A. Vahadane, and A. Sethi, ``A dataset and a technique
+for generalized nuclear segmentation for computational pathology,'' \emph{IEEE Trans. Med. Imag.}, vol.~36, no.~7,
+pp.~1550--1560, 2017.
+\bibitem{holm} S. Holm, ``A simple sequentially rejective multiple test procedure,'' \emph{Scand. J. Stat.},
+vol.~6, no.~2, pp.~65--70, 1979.
+\bibitem{hierboot} V. Saravanan, G. J. Berman, and S. J. Sober, ``Application of the hierarchical bootstrap to
+multi-level data in neuroscience,'' \emph{Neurons, Behavior, Data Analysis, and Theory}, vol.~3, no.~5, 2020.
+\end{thebibliography}
+
+\end{document}

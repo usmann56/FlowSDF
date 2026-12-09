@@ -44,6 +44,9 @@ plt.rcParams.update({
 def load(split):
     d = pd.read_csv(os.path.join(RES, f"isic5_{split}_best.csv"))
     d["seed"] = d["ckpt"].str.extract(r"seed(\d+)")[0].astype(int)
+    # lowest-contrast decile of this split (lesion-vs-skin CIE76 Delta E), as in summarize_isic.py
+    d["hard"] = d["contrast"] <= d.drop_duplicates("image")["contrast"].quantile(0.1)
+    d["tj"] = np.where(d["iou"] >= 0.65, d["iou"], 0.0)  # ISIC challenge thresholded Jaccard
     return d
 
 
@@ -61,7 +64,8 @@ def per_seed(d):
     rows = []
     for (c, s), g in d.groupby(["eval", "seed"]):
         rows.append({"cond": c, "seed": s, "dice": g.dice.mean(), "bf1": g.bf1.mean(), "hd95": g.hd95.mean(),
-                     "fail": g.fail.mean(), "unc_auroc": auroc(g.img_unc, g.fail)})
+                     "fail": g.fail.mean(), "unc_auroc": auroc(g.img_unc, g.fail),
+                     "hard": g.dice[g.hard].mean(), "tj": g.tj.mean()})
     return pd.DataFrame(rows)
 
 
@@ -87,7 +91,7 @@ def table_main(data, md, tex):
               "with Dice < 0.5. Unc. AUROC = how well the image's mean per-pixel sample variance flags failed "
               "images (per seed, then averaged).\n")
     cols = [("dice", "Dice ↑", 3), ("bf1", "BF1 ↑", 3), ("hd95", "HD95 ↓", 1), ("fail", "Fail % ↓", 1),
-            ("unc_auroc", "Unc. AUROC ↑", 2)]
+            ("hard", "Dice low-contrast 10% ↑", 3), ("unc_auroc", "Unc. AUROC ↑", 2)]
     hdr = "| Split | Condition | " + " | ".join(c[1] for c in cols) + " |"
     md += [hdr, "|" + "---|" * (len(cols) + 2)]
     tex += [r"\begin{tabular}{ll" + "c" * len(cols) + "}", r"\toprule",
@@ -284,6 +288,134 @@ def fig_watershed():
     save(fig, "fig_watershed")
 
 
+# ---------------------------------------------------------------- 4-page report versions (IEEE two-column)
+def fig_report_seed(data):
+    """Full-width strip: Delta Dice and Delta BF1 vs E1-cont per seed, ISIC test and PH2 (1 x 4 panels)."""
+    conds, short = ["e2", "e3", "e3b"], {"e2": "E2", "e3": "E3", "e3b": "E3b"}
+    panels = [("dice", "test"), ("dice", "ph2"), ("bf1", "test"), ("bf1", "ph2")]
+    fig, axes = plt.subplots(1, 4, figsize=(7.16, 1.95))
+    rng = np.random.default_rng(0)
+    for ax, (m, split) in zip(axes, panels):
+        d = data[split]
+        ax.axhline(0, color=INK2, lw=0.8, ls=(0, (3, 2)), zorder=1)
+        for x, c in enumerate(conds):
+            r = diff_stats(d, c, "e1cont", m)
+            ax.scatter(x - 0.13 + rng.uniform(-0.08, 0.08, len(r["per_seed"])), r["per_seed"], s=11,
+                       facecolor="white", edgecolor=COLORS[c], lw=1.0, zorder=3)
+            lo, hi = r["ci_seed"]
+            ax.errorbar(x + 0.15, r["diff"], yerr=[[r["diff"] - lo], [hi - r["diff"]]], fmt="D", ms=4,
+                        color=COLORS[c], mec="white", mew=0.8, elinewidth=1.8, capsize=0, zorder=4)
+            ax.annotate(f"{r['wins']}/5", (x, 0.99), xycoords=("data", "axes fraction"), ha="center", va="top",
+                        color=INK2, fontsize=6.5)
+        lo, hi = ax.get_ylim()
+        ax.set_ylim(lo, hi + 0.15 * (hi - lo))
+        ax.set_xticks(range(3))
+        ax.set_xticklabels([short[c] for c in conds])
+        ax.set_xlim(-0.55, 2.45)
+        ax.grid(axis="x", visible=False)
+        ax.set_title(f"{'Δ Dice' if m == 'dice' else 'Δ BF1'}, {'ISIC test' if split == 'test' else 'PH2'}",
+                     color=INK, fontsize=8)
+        ax.tick_params(labelsize=7)
+    fig.tight_layout(w_pad=1.0)
+    save(fig, "report_seed")
+
+
+def fig_report_unc(data, cond="e2"):
+    """Column width: variance vs Dice on ISIC test (left) and ROC for flagging failures (right)."""
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(3.5, 1.75))
+    d = data["test"][lambda x: x["eval"] == cond]
+    ok = d.dice >= 0.5
+    a1.scatter(d.img_unc[ok], d.dice[ok], s=1.5, color="#9c9c9c", alpha=0.35, lw=0, rasterized=True)
+    a1.scatter(d.img_unc[~ok], d.dice[~ok], s=2, color=COLORS["e3"], alpha=0.6, lw=0, rasterized=True)
+    a1.axhline(0.5, color=INK2, lw=0.6, ls=(0, (3, 2)))
+    a1.set_xscale("log")
+    a1.set_xlabel("image variance (log)", fontsize=7)
+    a1.set_ylabel("Dice", fontsize=7)
+    styles = {"test": (COLORS["e2"], "-"), "ph2": (COLORS["e3b"], "--")}
+    for split, dd in data.items():
+        g = dd[dd["eval"] == cond]
+        y, sc = g.fail.values.astype(bool), g.img_unc.values
+        o = np.argsort(-sc)
+        tpr = np.concatenate([[0], np.cumsum(y[o]) / y.sum()])
+        fpr = np.concatenate([[0], np.cumsum(~y[o]) / (~y).sum()])
+        aucs = [auroc(gs.img_unc, gs.fail) for _, gs in g.groupby("seed")]
+        col, ls = styles[split]
+        a2.plot(fpr, tpr, color=col, lw=1.5, ls=ls, label=f"{'ISIC' if split == 'test' else 'PH2'} {np.mean(aucs):.2f}")
+    a2.plot([0, 1], [0, 1], color=GRID, lw=0.8)
+    a2.set_xlabel("FPR", fontsize=7)
+    a2.set_ylabel("TPR (failures)", fontsize=7)
+    a2.legend(loc="lower right", fontsize=6, title="AUROC", title_fontsize=6, handlelength=1.5, borderaxespad=0.1)
+    for ax in (a1, a2):
+        ax.tick_params(labelsize=6.5)
+    fig.tight_layout(w_pad=0.8)
+    save(fig, "report_unc")
+
+
+def fig_report_ws():
+    """Column width: MoNuSeg per-image AJI and merged share, CC t=0 vs watershed (E1-cont, mean of 2 seeds)."""
+    d = pd.read_csv(os.path.join(RES, "ws_test.csv"))
+    cc = d[(d["eval"] == "e1cont") & (d.thresh == 0.0)].groupby("image")[["aji", "merged_frac"]].mean()
+    ws = d[(d["eval"] == f"e1cont_{WS}") & (d.thresh == 0.05)].groupby("image")[["aji", "merged_frac"]].mean()
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.6))
+    for ax, m, lab in [(axes[0], "aji", "AJI"), (axes[1], "merged_frac", "merged nuclei (%)")]:
+        k = 100 if m == "merged_frac" else 1
+        a, b = cc[m] * k, ws.loc[cc.index, m] * k
+        for y0, y1 in zip(a, b):
+            ax.plot([0, 1], [y0, y1], color="#c4c4c4", lw=0.7, zorder=1)
+        ax.scatter(np.zeros(len(a)), a, s=7, color="#9c9c9c", zorder=2)
+        ax.scatter(np.ones(len(b)), b, s=7, color=COLORS["e2"], zorder=2)
+        for x, v in [(0, a.mean()), (1, b.mean())]:
+            ax.plot([x - 0.18, x + 0.18], [v, v], color=INK, lw=1.6, zorder=3)
+            ax.annotate(f"{v:.3f}" if k == 1 else f"{v:.1f}", (x + 0.22 if x else x - 0.22, v),
+                        ha="left" if x else "right", va="center", fontsize=6.5, color=INK)
+        ax.set_xticks([0, 1])
+        ax.set_xticklabels(["CC, t=0", "watershed"], fontsize=7)
+        ax.set_xlim(-0.75, 1.75)
+        ax.grid(axis="x", visible=False)
+        ax.set_ylabel(lab, fontsize=7)
+        ax.tick_params(labelsize=6.5)
+    fig.tight_layout(w_pad=1.0)
+    save(fig, "report_ws")
+
+
+def report_tables(data):
+    """LaTeX bodies for the report: ISIC main table (table*) and MoNuSeg decoding table (column width)."""
+    out = ["% generated by make_paper_figures.py (report_tables); needs booktabs", ""]
+    cols = [("dice", 3), ("bf1", 3), ("hd95", 1), ("fail", 1), ("hard", 3), ("tj", 3), ("unc_auroc", 2)]
+    out += [r"\begin{tabular}{llccccccc}", r"\toprule",
+            r" & & Dice $\uparrow$ & BF1 $\uparrow$ & HD95 $\downarrow$ & Fail (\%) $\downarrow$ & "
+            r"Dice, low-contr.\ 10\% $\uparrow$ & TJ $\uparrow$ & Unc.\ AUROC $\uparrow$ \\", r"\midrule"]
+    for split, d in data.items():
+        ps = per_seed(d)
+        means = ps.groupby("cond").mean(numeric_only=True)
+        for i, c in enumerate(CONDS):
+            g = ps[ps.cond == c]
+            cells = []
+            for m, k in cols:
+                sc = 100 if m == "fail" else 1
+                mu, sd = g[m].mean() * sc, g[m].std(ddof=1) * sc
+                best = (means[m].idxmin() if m in ("hd95", "fail") else means[m].idxmax()) == c
+                t = f"{mu:.{k}f}" + r"{\tiny$\pm$" + f"{sd:.{k}f}" + "}"
+                cells.append(r"\textbf{" + t + "}" if best else t)
+            lab = (r"\multirow{5}{*}{\rotatebox{90}{" + ("ISIC test" if split == "test" else "PH2") + "}}") if i == 0 else ""
+            out.append(f"{lab} & {NAMES[c]} & " + " & ".join(cells) + r" \\")
+        out.append(r"\midrule" if split == "test" else r"\bottomrule")
+    out += [r"\end{tabular}", "", "% ---- MoNuSeg", ""]
+    d = pd.read_csv(os.path.join(RES, "ws_test.csv"))
+    out += [r"\begin{tabular}{lcccc}", r"\toprule",
+            r" & \multicolumn{3}{c}{AJI $\uparrow$} & Merged (\%) $\downarrow$ \\ \cmidrule(lr){2-4}\cmidrule(lr){5-5}",
+            r" & CC $t{=}0$ & CC $t{=}0.05$ & Watershed & CC $t{=}0$ $\to$ WS \\", r"\midrule"]
+    for c in ["e1cont", "e2", "e3", "e3b"]:
+        g0 = d[(d["eval"] == c) & (d.thresh == 0.0)].groupby("image")[["aji", "merged_frac"]].mean()
+        g5 = d[(d["eval"] == c) & (d.thresh == 0.05)].groupby("image")[["aji"]].mean()
+        gw = d[(d["eval"] == f"{c}_{WS}") & (d.thresh == 0.05)].groupby("image")[["aji", "merged_frac"]].mean()
+        out.append(f"{NAMES[c]} & {g0.aji.mean():.3f} & {g5.aji.mean():.3f} & \\textbf{{{gw.aji.mean():.3f}}} & "
+                   f"{100 * g0.merged_frac.mean():.0f} $\\to$ {100 * gw.merged_frac.mean():.0f}" + r" \\")
+    out += [r"\bottomrule", r"\end{tabular}", ""]
+    with open(os.path.join(RES, "report_tables.tex"), "w") as f:
+        f.write("\n".join(out))
+
+
 if __name__ == "__main__":
     data = {s: load(s) for s in SPLITS}
     md, tex = ["# Paper tables (generated by make_paper_figures.py)\n"], ["% generated by make_paper_figures.py",
@@ -298,4 +430,8 @@ if __name__ == "__main__":
     fig_seed_effects(data)
     fig_uncertainty(data)
     fig_watershed()
+    fig_report_seed(data)
+    fig_report_unc(data)
+    fig_report_ws()
+    report_tables(data)
     print("wrote results/paper_tables.md, results/paper_tables.tex and figures/paper/")
