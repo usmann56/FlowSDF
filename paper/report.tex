@@ -101,7 +101,7 @@ chosen on validation. This changes only post-processing.
 \textbf{Conditions.} E1 is FlowSDF with its original loss. From each seed's epoch-30 E1 checkpoint we train four
 branches for 15 more epochs with identical settings: E1-cont (original loss: the control), E2, E3 and E3b.
 Comparing with E1-cont separates the loss from the extra training. MoNuSeg follows the same design (E1 branched
-at epoch 20k, branches trained 10k more epochs, 2 seeds, $\delta=5$, $\lambda=0.1$).
+at epoch 20k, branches trained 10k more epochs, 2 seeds, $\delta=5$, $\lambda=0.2$, $\gamma=0.5$, $k=6$).
 \textbf{Data.} ISIC 2018 Task 1~\cite{isic}: 2594 training images, the official 100 validation and 1000 test images;
 PH2~\cite{ph2} (200 images, other clinic and device) for external testing only (we used a public mirror of PH2, as
 the official page is offline~\cite{ph2zenodo}). Images are resized to $256\times256$, $\tau=32$.
