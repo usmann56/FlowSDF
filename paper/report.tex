@@ -39,7 +39,9 @@ aggregated Jaccard from 0.558 to 0.636 without retraining, a larger gain than an
 
 Skin-lesion segmentation from dermoscopy is a step toward melanoma screening; its hard cases are lesions with
 low-contrast, fuzzy or occluded borders, where segmenters place the contour inaccurately or miss the lesion. Region
-metrics such as Dice can hide such contour errors, which motivated our focus on boundary quality.
+metrics such as Dice can hide such contour errors, which motivated our focus on boundary quality. We study two
+regimes: dermoscopy (ISIC 2018, PH2), with one lesion per image, and histology (MoNuSeg), with hundreds of small,
+often touching nuclei per image, where separating instances is the main difficulty.
 
 \textbf{Baseline.} U-Net~\cite{unet} is the reference discriminative segmenter. We did not retrain it and cite
 reported results: a U-Net with tuned training strategies is reported at a thresholded Jaccard (TJ) of 0.775 on
@@ -104,7 +106,9 @@ at epoch 20k, branches trained 10k more epochs, 2 seeds, $\delta=5$, $\lambda=0.
 \textbf{Data.} ISIC 2018 Task 1~\cite{isic}: 2594 training images, the official 100 validation and 1000 test images;
 PH2~\cite{ph2} (200 images, other clinic and device) for external testing only (we used a public mirror of PH2, as
 the official page is offline~\cite{ph2zenodo}). Images are resized to $256\times256$, $\tau=32$.
-MoNuSeg~\cite{monuseg}: 30 training, 7 validation, 14 test images, $128\times128$ crops, $\tau=15$.
+MoNuSeg~\cite{monuseg} (H\&E histology, several hundred nuclei per image): 30 training, 7 validation, 14 test
+images, $128\times128$ crops, $\tau=15$. Since ISIC images contain a single lesion, instance metrics (AJI) and
+watershed decoding apply only to MoNuSeg.
 \textbf{Tuning.} On ISIC validation: $\delta\in\{4,8,16\}$, $\lambda\in\{0.05,0.1,0.2\}$ for E2 (chosen $\delta=4$,
 $\lambda=0.1$), then $\gamma\in\{0.5,1,2\}$ for E3 ($0.5$) and E3b ($1$); $t_{\min}=0.5$, $k=12.8$. The threshold
 $t^\star$ is chosen per condition on validation; test and PH2 are scored once.
