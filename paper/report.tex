@@ -189,7 +189,7 @@ spread on every split (ISIC Dice SD 0.010 vs.\ 0.019 for E1-cont), but with five
 it. (1)~\emph{The errors that dominate Dice are not boundary errors.} About 15\% of ISIC test images fail
 (Dice $<0.5$) under every condition, and these failures are whole lesions: on validation, the model segmented the
 wrong region or only the dark core, missed near-invisible lesions, or followed vignetting, rulers or the dermoscope
-border. In the lowest-contrast decile 78--82\% of images fail and Dice is 0.27--0.31 for all conditions; the
+border (Fig.~\ref{fig:fail}). In the lowest-contrast decile 78--82\% of images fail and Dice is 0.27--0.31 for all conditions; the
 boundary losses do not help there (E2 $-0.017$, CI $[-0.047,+0.014]$). A loss on a 4-px band around the true contour
 has no lever on a prediction that is far from that contour. (2)~\emph{The uncertainty points at the wrong place.}
 The sample variance that E3 uses measures disagreement among samples of one model; it is high along the predicted
@@ -202,6 +202,15 @@ different ones, while each model's samples agree. (3)~\emph{Where the boundary d
 Successful images already reach a median Dice of about 0.91; a BF1 gain at 2-px tolerance moves a few contour pixels
 of a lesion that is typically tens of pixels across, a change of a fraction of a Dice point. Absolute scores are
 also limited by the short training schedule (TJ 0.62--0.63 vs.\ 0.775 reported for a well-tuned U-Net~\cite{guth}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{report_failures.pdf}
+\caption{Typical whole-lesion failures (E1, ISIC validation; green: ground truth, red: prediction) and the sample
+variance. Variance follows the predicted, often wrong, contours (left two) or spreads over the image (right two)
+rather than marking the missed lesion.}
+\label{fig:fail}
+\end{figure}
 
 \begin{figure}[t]
 \centering
