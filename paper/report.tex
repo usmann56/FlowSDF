@@ -190,8 +190,11 @@ border. In the lowest-contrast decile 78--82\% of images fail and Dice is 0.27--
 boundary losses do not help there (E2 $-0.017$, CI $[-0.047,+0.014]$). A loss on a 4-px band around the true contour
 has no lever on a prediction that is far from that contour. (2)~\emph{The uncertainty points at the wrong place.}
 The sample variance that E3 uses measures disagreement among samples of one model; it is high along the predicted
-edge and low where the model is confidently wrong, so inside the band it largely re-weights pixels that the uniform
-band already covers. Whole-lesion failures are model-level (epistemic) errors~\cite{kendall}: different seeds make
+edge and low where the model is confidently wrong. Measured on ISIC test, the distance to the predicted contour
+alone predicts which pixels are wrong better (AUROC 0.90) than the variance does (0.77--0.81), and among pixels at
+the same distance the variance reaches only 0.63--0.64 (MoNuSeg: 0.83 vs.\ at most 0.66). The variance therefore
+mostly re-encodes nearness to the edge, so inside the band it re-weights pixels that the uniform band already
+covers. Whole-lesion failures are model-level (epistemic) errors~\cite{kendall}: different seeds make
 different ones, while each model's samples agree. (3)~\emph{Where the boundary does improve, Dice is insensitive.}
 Successful images already reach a median Dice of about 0.91; a BF1 gain at 2-px tolerance moves a few contour pixels
 of a lesion that is typically tens of pixels across, a change of a fraction of a Dice point. Absolute scores are
@@ -209,9 +212,7 @@ variance. Right: ROC for flagging failed images; AUROC averaged over seeds.}
 Although uncertainty did not help as a loss weight, it is useful at test time. The image's mean variance separates
 failed from successful images with AUROC 0.83--0.85 on ISIC and 0.95--0.96 on PH2 for every condition
 (Table~\ref{tab:isic}, Fig.~\ref{fig:unc}). As a referral rule, sending the 20\% most uncertain ISIC images for
-review catches 63\% of the failures (30\%: 77\%); on PH2 the 10\% most uncertain contain 83\%. Pixel-wise, variance
-predicts error locations only moderately (stratified AUROC $\approx$0.63): it tells \emph{which image} to check
-rather than \emph{where}.
+review catches 63\% of the failures (30\%: 77\%); on PH2 the 10\% most uncertain contain 83\%. It tells \emph{which image} to check rather than \emph{where} (Section~III-A).
 
 \begin{table}[t]
 \caption{MoNuSeg test (14 images, 2 seeds): the same predicted SDF decoded by connected components (CC) or
