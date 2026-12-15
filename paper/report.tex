@@ -43,8 +43,8 @@ low-contrast, fuzzy or occluded borders, where segmenters place the contour inac
 metrics such as Dice can hide such contour errors, which motivated our focus on boundary quality.
 
 \textbf{Baseline.} U-Net~\cite{unet} is the reference discriminative segmenter. We did not retrain it and cite
-reported results: a U-Net with tuned training reached a thresholded Jaccard (TJ) of 0.775 on the ISIC 2018
-challenge~\cite{guth}, and in the MedFlowSeg benchmark~\cite{medflowseg} FlowSDF outperforms U-Net (ACDC Dice 91.4
+reported results: a U-Net with tuned training strategies is reported at a thresholded Jaccard (TJ) of 0.775 on
+ISIC 2018~\cite{guth}, and in the MedFlowSeg benchmark~\cite{medflowseg} FlowSDF outperforms U-Net (ACDC Dice 91.4
 vs.\ 87.6). These numbers use other training schedules and resolutions and serve as context, not as a matched
 comparison.
 
@@ -100,7 +100,8 @@ chosen on validation. This changes only post-processing.
 \subsection{Protocol}
 \textbf{Conditions.} E1 is FlowSDF with its original loss. From each seed's epoch-30 E1 checkpoint we train four
 branches for 15 more epochs with identical settings: E1-cont (original loss: the control), E2, E3 and E3b.
-Comparing with E1-cont separates the loss from the extra training.
+Comparing with E1-cont separates the loss from the extra training. MoNuSeg follows the same design (E1 branched
+at epoch 20k, branches trained 10k more epochs, 2 seeds, $\delta=5$, $\lambda=0.1$).
 \textbf{Data.} ISIC 2018 Task 1~\cite{isic}: 2594 training images, the official 100 validation and 1000 test images;
 PH2~\cite{ph2} (200 images, other clinic and device) for external testing only (we used a public mirror of PH2, as
 the official page is offline~\cite{ph2zenodo}). Images are resized to $256\times256$, $\tau=32$.
@@ -119,8 +120,8 @@ bootstrap CI (seeds, then images)~\cite{hierboot}, and base our conclusions on t
 \textbf{Compute.} On one NVIDIA A40 (bf16, batch 4) an epoch takes 665\,s: E1 (45 epochs, $\approx$29k steps)
 takes about 8.3\,h, an E1-cont or E2 branch about 2.8\,h; E3 needs four extra forward passes per step. Five seeds of
 all conditions, tuning and evaluation came to roughly 170 A40 GPU-hours [TODO: confirm with sacct].
-FlowSDF's original MoNuSeg schedule (30k epochs) was out of reach, so ISIC models are trained far shorter than
-published segmenters.
+Within this budget the ISIC models saw only $\approx$29k optimisation steps, far fewer than published
+skin-lesion segmenters.
 
 \section{Experimental Results}
 
