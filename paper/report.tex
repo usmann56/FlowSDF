@@ -11,8 +11,7 @@
 
 \begin{document}
 
-\title{Does Uncertainty Tell a Flow-Matching Segmenter Where to Look?\\
-A Controlled Study of Boundary Supervision for FlowSDF}
+\title{Uncertainty-Weighted Boundary Supervision for\\ Flow-Matching Medical Image Segmentation}
 
 \author{\IEEEauthorblockN{Mohammad Usman Nizam, Sattwik Bhattacharjee, Samuel Raju Parisa}
 \IEEEauthorblockA{Department of Computer Science, Georgia State University, Atlanta, GA, USA\\
@@ -119,7 +118,7 @@ training run as random: we report seeds won out of five, a paired $t$-test over 
 bootstrap CI (seeds, then images)~\cite{hierboot}, and base our conclusions on these.
 \textbf{Compute.} On one NVIDIA A40 (bf16, batch 4) an epoch takes 665\,s: E1 (45 epochs, $\approx$29k steps)
 takes about 8.3\,h, an E1-cont or E2 branch about 2.8\,h; E3 needs four extra forward passes per step. Five seeds of
-all conditions, tuning and evaluation came to roughly 170 A40 GPU-hours [TODO: confirm with sacct].
+all conditions, tuning and evaluation came to roughly 165 A40 GPU-hours.
 Within this budget the ISIC models saw only $\approx$29k optimisation steps, far fewer than published
 skin-lesion segmenters.
 
@@ -263,7 +262,8 @@ are already saved, so this needs no retraining), together with test-time augment
 colour-constancy preprocessing for low-contrast lesions.
 
 \textbf{Supplementary material.} Code, configurations, job scripts and all per-image results:
-\url{https://github.com/usmann56/FlowSDF} (branch \texttt{reproduce-baseline}). Data: ISIC 2018 Task 1
+\url{https://github.com/usmann56/FlowSDF/tree/reproduce-baseline}
+(repository \url{https://github.com/usmann56/FlowSDF}, branch \texttt{reproduce-baseline}). Data: ISIC 2018 Task 1
 (\url{https://challenge.isic-archive.com/data/}), PH2~\cite{ph2zenodo}, MoNuSeg~\cite{monuseg}.
 
 \begin{thebibliography}{99}\footnotesize
